@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>Income Per Cap Prediction</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+    body{
+        margin:0;
+        font-family:'Segoe UI', sans-serif;
+        background:linear-gradient(145deg,#0a0f1f,#131a2e,#0f1a2e);
+        color:#fff;
+        padding:30px;
+        display:flex;
+        justify-content:center;
+    }
+
+    .container{
+        width:100%;
+        max-width:980px;
+        background:rgba(255,255,255,0.05);
+        backdrop-filter:blur(10px);
+        border-radius:16px;
+        padding:20px 30px;
+        box-shadow:0 0 25px rgba(0,0,0,0.4);
+    }
+
+    h1{
+        text-align:center;
+        font-size:26px;
+        margin-bottom:10px;
+        color:#4dd0e1;
+    }
+
+    .desc{
+        text-align:center;
+        color:#c6d5e0;
+        margin-bottom:25px;
+    }
+
+    .grid{
+        display:grid;
+        grid-template-columns:repeat(2,1fr);
+        gap:15px;
+    }
+
+    label{
+        font-size:14px;
+        margin-bottom:6px;
+        display:block;
+        color:#b8c3d6;
+    }
+
+    input{
+        width:100%;
+        padding:10px;
+        font-size:14px;
+        border-radius:8px;
+        border:1px solid rgba(255,255,255,0.1);
+        background:rgba(255,255,255,0.07);
+        color:white;
+    }
+
+    button{
+        padding:12px 18px;
+        border:none;
+        border-radius:10px;
+        cursor:pointer;
+        font-size:16px;
+        font-weight:bold;
+        margin-top:15px;
+    }
+
+    .btn-primary{
+        background:#06b6d4;
+        color:#04121d;
+        width:150px;
+    }
+
+    .btn-reset{
+        background:transparent;
+        border:1px solid #aaa;
+        color:#aaa;
+        width:120px;
+    }
+
+    .result-box{
+        margin-top:20px;
+        padding:15px;
+        background:rgba(0,255,255,0.08);
+        border:1px solid rgba(0,255,255,0.25);
+        border-radius:12px;
+        display:none;
+    }
+
+    .error{
+        background:rgba(255,0,0,0.1);
+        border:1px solid rgba(255,0,0,0.4);
+        margin-top:15px;
+        padding:10px;
+        border-radius:10px;
+        color:#ff8b8b;
+        display:none;
+    }
+
+    @media(max-width:700px){
+        .grid{grid-template-columns:1fr;}
+    }
+</style>
+</head>
+
+<body>
+<div class="container">
+    
+    <h1>Income Per Cap Predictor</h1>
+    <p class="desc">واجهة HTML متصلة مباشرة بـ FastAPI — أدخل البيانات واحصل على التوقع</p>
+
+    <form id="predictForm">
+
+        <div class="grid" id="fields"></div>
+
+        <div style="display:flex; gap:15px; margin-top:20px;">
+            <button type="submit" class="btn-primary">توقع</button>
+            <button type="button" class="btn-reset" onclick="clearForm()">تنظيف</button>
+            <button type="button" class="btn-reset" onclick="fillExample()">مثال</button>
+        </div>
+
+        <div id="errorBox" class="error"></div>
+
+        <div id="resultBox" class="result-box">
+            <strong>النتيجة:</strong>
+            <div id="predValue" style="font-size:22px; margin-top:6px;"></div>
+        </div>
+
+    </form>
+</div>
+
+<script>
+const FIELDS = [
+    "TotalPop","Men","Women","Hispanic","White","Black","Native","Asian","Pacific",
+    "Citizen","Poverty","ChildPoverty","Professional","Service","Office","Construction",
+    "Production","Drive","Carpool","Transit","Walk","OtherTransp","WorkAtHome","MeanCommute",
+    "Employed","PrivateWork","PublicWork","SelfEmployed","FamilyWork","Unemployment",
+    "IncomePerCapErr","State","County"
+];
+
+// build form
+const fieldsDiv = document.getElementById("fields");
+FIELDS.forEach(f=>{
+    fieldsDiv.innerHTML += `
+        <div>
+            <label>${f}</label>
+            <input id="${f}" type="${(f==='State'||f==='County')?'text':'number'}" value="0">
+        </div>
+    `;
+});
+
+// example fill
+function fillExample(){
+    const ex = {
+        TotalPop:10000, Men:4800, Women:5200,
+        Hispanic:12, White:60, Black:15, Native:1, Asian:5, Pacific:1,
+        Citizen:9500, Poverty:10, ChildPoverty:12, Professional:30,
+        Service:18, Office:20, Construction:10, Production:12,
+        Drive:70, Carpool:10, Transit:5, Walk:3, OtherTransp:2,
+        WorkAtHome:10, MeanCommute:25, Employed:6000,
+        PrivateWork:65, PublicWork:25, SelfEmployed:8, FamilyWork:2,
+        Unemployment:6, IncomePerCapErr:3000,
+        State:"CA", County:"Los Angeles"
+    };
+    for(let k in ex){
+        document.getElementById(k).value = ex[k];
+    }
+}
+
+function clearForm(){
+    FIELDS.forEach(f=>{
+        document.getElementById(f).value = (f==='State'||f==='County') ? "" : 0;
+    });
+    document.getElementById("errorBox").style.display="none";
+    document.getElementById("resultBox").style.display="none";
+}
+
+document.getElementById("predictForm").addEventListener("submit", async (e)=>{
+    e.preventDefault();
+
+    const payload = {};
+    FIELDS.forEach(f=>{
+        let v = document.getElementById(f).value;
+        payload[f] = (f==='State'||f==='County') ? v : Number(v);
+    });
+
+    let res;
+    try{
+        res = await fetch("http://127.0.0.1:8000/predict",{
+            method:"POST",
+            headers:{ "Content-Type":"application/json" },
+            body:JSON.stringify(payload)
+        });
+
+        resData = await res.json();
+
+        if(resData.error){
+            showError(resData.error);
+            return;
+        }
+
+        document.getElementById("errorBox").style.display="none";
+        document.getElementById("predValue").innerText = resData.IncomePerCap;
+        document.getElementById("resultBox").style.display="block";
+
+    }catch(err){
+        showError("Network / CORS Error");
+    }
+});
+
+function showError(msg){
+    const err = document.getElementById("errorBox");
+    err.innerText = msg;
+    err.style.display="block";
+    document.getElementById("resultBox").style.display="none";
+}
+</script>
+
+</body>
+</html>
